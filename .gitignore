@@ -1,0 +1,7 @@
+bin/
+obj/
+*.user
+.vs/
+
+# BepInEx path override, see BepInExCoreDir.props.example
+BepInExCoreDir.props

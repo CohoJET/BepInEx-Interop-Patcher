@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup>
+    <BepInExCoreDir>C:\Path\To\Game\BepInEx\core</BepInExCoreDir>
+  </PropertyGroup>
+</Project>
