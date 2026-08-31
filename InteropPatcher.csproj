@@ -5,13 +5,41 @@
 
   <PropertyGroup>
     <TargetFramework>net6.0</TargetFramework>
-    <AssemblyName>BepInEx Interop Patcher</AssemblyName>
+    <AssemblyName>BepInEx.Interop.Patcher</AssemblyName>
+    <Product>BepInEx Interop Patcher</Product>
+    <PluginGuid>cohojet.bepinexinteroppatcher</PluginGuid>
     <RootNamespace>BepInExInteropPatcher</RootNamespace>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.0.0</Version>
+    <Version>2.0.0</Version>
   </PropertyGroup>
+
+  <!-- Generates a PluginInfo class exposing PluginGuid/PluginName/PluginVersion, derived from the
+       properties above, so no source file carries copies of them that can drift out of sync with
+       the .csproj. Public in case anything ever references the patcher. -->
+  <Target Name="GeneratePluginInfo" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <PluginInfoSource>
+// &lt;auto-generated/&gt;
+namespace $(RootNamespace)
+{
+    public static class PluginInfo
+    {
+        public const string PluginGuid = "$(PluginGuid)"%3B
+        public const string PluginName = "$(Product)"%3B
+        public const string PluginVersion = "$(Version)"%3B
+    }
+}
+      </PluginInfoSource>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)PluginInfo.g.cs"
+                      Lines="$(PluginInfoSource)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)PluginInfo.g.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)PluginInfo.g.cs" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="RequireBepInExCoreDir" BeforeTargets="ResolveReferences">
     <Error Condition="'$(BepInExCoreDir)' == ''"

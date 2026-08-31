@@ -9,14 +9,14 @@ namespace BepInExInteropPatcher;
 // BasePatcher marker so BepInEx loads this DLL - and fires the module
 // initializer below - before AssemblyPatcher reads BepInEx/interop/. The
 // fix is applied on disk here, bypassing AssemblyPatcher's pipeline entirely.
-[PatcherPluginInfo("cohojet.bepinexinteroppatcher", "BepInEx Interop Patcher", "1.0.0")]
+[PatcherPluginInfo(PluginInfo.PluginGuid, PluginInfo.PluginName, PluginInfo.PluginVersion)]
 public sealed class InteropPatcher : BasePatcher
 {
 #pragma warning disable CA2255 // intentional: this is our hook to run before AssemblyPatcher
     [ModuleInitializer]
     internal static void Run()
     {
-        var log = Logger.CreateLogSource("BepInEx Interop Patcher");
+        var log = Logger.CreateLogSource(PluginInfo.PluginName);
         var interopPath = Path.Combine(Paths.BepInExRootPath, "interop");
         if (!Directory.Exists(interopPath))
         {
@@ -25,12 +25,6 @@ public sealed class InteropPatcher : BasePatcher
 
         foreach (var dllPath in Directory.GetFiles(interopPath, "*.dll", SearchOption.TopDirectoryOnly))
         {
-            // Already loaded and locked by Il2CppInteropRuntime's own bootstrapping.
-            if (string.Equals(Path.GetFileName(dllPath), "Il2Cppmscorlib.dll", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
             try
             {
                 PatchAssembly(dllPath, log);
@@ -47,6 +41,15 @@ public sealed class InteropPatcher : BasePatcher
     {
         var original = File.ReadAllBytes(dllPath);
 
+        var orphans = OrphanTypeScanner.Scan(original);
+        if (orphans.Count == 0)
+        {
+            return;
+        }
+
+        var name = Path.GetFileName(dllPath);
+        log.LogInfo($"[{name}] {orphans.Count} orphaned type(s): {string.Join(", ", orphans)}");
+
         using var resolver = new DefaultAssemblyResolver();
         resolver.AddSearchDirectory(Path.GetDirectoryName(dllPath));
 
@@ -54,23 +57,7 @@ public sealed class InteropPatcher : BasePatcher
         using var readStream = new MemoryStream(original, writable: false);
         using var assembly = AssemblyDefinition.ReadAssembly(readStream, readerParameters);
 
-        var headerLogged = false;
-        var patched = InteropDeduplicator.Deduplicate(assembly, message =>
-        {
-            if (!headerLogged)
-            {
-                log.LogInfo($"[{Path.GetFileName(dllPath)}]");
-                headerLogged = true;
-            }
-
-            log.LogInfo(message);
-        });
-
-        if (!patched)
-        {
-            return;
-        }
-
+        // Cecil never surfaced the orphaned rows, so writing the module back out simply omits them.
         using var writeStream = new MemoryStream();
         assembly.Write(writeStream);
 
@@ -81,7 +68,7 @@ public sealed class InteropPatcher : BasePatcher
         catch (IOException)
         {
             // Some other interop DLL may also be locked by the runtime by this point.
-            log.LogWarning($"[{Path.GetFileName(dllPath)}] already locked by the runtime, left unpatched");
+            log.LogWarning($"[{name}] already locked by the runtime, left unpatched");
         }
     }
 }
